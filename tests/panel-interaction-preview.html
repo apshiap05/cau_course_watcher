@@ -5,6 +5,8 @@
     <title>面板交互测试</title>
     <script>
       window.__savedConfig = null;
+      window.GM_getValue = () => null;
+      window.GM_setValue = (key, value) => { window.__savedConfig = JSON.parse(value); };
       window.chrome = {
         storage: {
           local: {
@@ -17,11 +19,17 @@
     </script>
   </head>
   <body>
-    <script src="../chrome-extension/content.js"></script>
     <script>
-      setTimeout(() => {
+      const script = document.createElement('script');
+      script.src = new URLSearchParams(location.search).get('script') === 'userscript'
+        ? '../userscript/cau-course-watcher.user.js' : '../chrome-extension/content.js';
+      script.onload = () => setTimeout(() => {
         const interval = document.querySelector('#cau-cw-interval');
         const panel = document.querySelector('#cau-course-watcher-panel');
+        const course = panel.querySelector('[data-course-field="courseName"]');
+        course.value = '羽毛球';
+        course.dispatchEvent(new Event('input', { bubbles: true }));
+        document.body.dataset.courseTitle = panel.querySelector('.cau-cw-course-title b').textContent;
         interval.value = '12';
         interval.dispatchEvent(new Event('input', { bubbles: true }));
         panel.dispatchEvent(new Event('pointerleave', { bubbles: false }));
@@ -31,6 +39,7 @@
           document.body.dataset.authorizationSaved = String(Object.prototype.hasOwnProperty.call(window.__savedConfig || {}, 'arm'));
         }, 250);
       }, 250);
+      document.body.appendChild(script);
     </script>
   </body>
 </html>

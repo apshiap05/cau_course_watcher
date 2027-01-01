@@ -88,6 +88,10 @@
     writingConfig: false,
     health: null,
     confirming: false,
+    submitting: false,
+    submissionErrors: 0,
+    revision: 0,
+    saveQueue: Promise.resolve(),
   };
 
   let ui = null;
@@ -115,7 +119,6 @@
 
   async function saveConfig(config) {
     const clean = sanitizeConfig(config);
-    state.config = clean;
     await chrome.storage.local.set({ [STORAGE_KEY]: clean });
     return clean;
   }
@@ -220,7 +223,7 @@
   function setCourseStatus(course, text, tone = 'gray', details = {}) {
     if (!course?.id) return;
     const current = ensureCourseRuntime(course);
-    const next = { ...current, ...details, text, tone };
+    const next = { ...current, outcome: null, ...details, text, tone };
     state.courseRuntime.set(course.id, next);
     if (!ui) return;
     const block = ui.courseList.querySelector(`[data-course-id="${course.id}"]`);
@@ -230,6 +233,7 @@
     if (badge) {
       badge.className = `cau-cw-course-state ${tone}`;
       badge.textContent = text;
+      badge.title = text;
     }
   }
 
@@ -614,6 +618,94 @@
   #cau-course-watcher-modal { padding: 12px; }
   #cau-course-watcher-modal .cau-cw-dialog { padding: 18px; }
 }
+/* Keep primary controls in view while the course list scrolls. */
+#cau-course-watcher-panel .cau-cw-header { padding: 13px 16px; gap: 8px; }
+#cau-course-watcher-panel #cau-cw-run-state { font-size: 12px; white-space: nowrap; }
+#cau-course-watcher-panel #cau-cw-pause {
+  min-height: 30px; padding: 4px 10px; border-radius: 9px; background: #ab3933; color: white;
+}
+#cau-course-watcher-panel .cau-cw-body { padding: 12px 14px 0; }
+#cau-course-watcher-panel .cau-cw-health { padding: 9px 12px; }
+#cau-course-watcher-panel .cau-cw-health-head { margin: 0; cursor: pointer; gap: 8px; list-style: none; }
+#cau-course-watcher-panel .cau-cw-health-head strong { flex: none; }
+#cau-course-watcher-panel .cau-cw-health-summary { margin-left: auto; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-health-grid { margin-top: 8px; }
+#cau-course-watcher-panel .cau-cw-health-item { font-size: 12px; padding: 4px 7px; gap: 5px; }
+#cau-course-watcher-panel .cau-cw-status {
+  grid-template-columns: repeat(3,minmax(0,1fr)); padding: 10px 12px; gap: 8px; color: #475f51;
+  font-variant-numeric: tabular-nums;
+}
+#cau-course-watcher-panel .cau-cw-status div:not(:first-child,:last-child) {
+  padding-left: 12px; border-left: 1px solid #327a5129;
+}
+#cau-course-watcher-panel .cau-cw-status b { display: block; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-result-line {
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: baseline;
+  gap: 10px; border-top: 1px solid #327a5129; padding-top: 6px;
+}
+#cau-course-watcher-panel .cau-cw-result-line b { font-size: 12px; margin: 0; }
+#cau-course-watcher-panel .cau-cw-section-heading { margin-bottom: 6px; padding-bottom: 0; border: 0; }
+#cau-course-watcher-panel #cau-cw-count { font-size: 12px; color: #506859; margin-left: 5px; }
+#cau-course-watcher-panel .cau-cw-course-block { padding: 8px 11px; background-color: rgba(250,255,252,.48); }
+#cau-course-watcher-panel .cau-cw-course-head { margin: 0; gap: 9px; }
+#cau-course-watcher-panel .cau-cw-course-title {
+  flex: 1; text-align: left; font: inherit; padding: 2px 3px 2px 0; min-height: 30px;
+  background: transparent; border: none; cursor: pointer; color: #24573a; border-radius: 6px;
+}
+#cau-course-watcher-panel .cau-cw-course-title::after, #cau-course-watcher-panel .cau-cw-link::after { display: none; }
+#cau-course-watcher-panel .cau-cw-course-title::before,
+#cau-course-watcher-panel .cau-cw-health-head::before {
+  content: ''; order: 5; flex: none; width: 6px; height: 6px; margin: 0 4px 3px;
+  border-right: 1.6px solid #467457; border-bottom: 1.6px solid #467457; transform: rotate(45deg);
+}
+#cau-course-watcher-panel .cau-cw-course-title[aria-expanded=true]::before,
+#cau-course-watcher-panel details[open] .cau-cw-health-head::before { transform: rotate(225deg); margin: 4px 4px 0; }
+#cau-course-watcher-panel .cau-cw-index {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px;
+  color: #1a7042; background: #daefe1; border-radius: 8px; font-weight: bold;
+}
+#cau-course-watcher-panel .cau-cw-course-title b { flex: 1; font-size: 14px; }
+#cau-course-watcher-panel .cau-cw-course-state { max-width: 58%; white-space: normal; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#cau-course-watcher-panel .cau-cw-fields { margin: 9px 0 4px; border-top: 1px solid #327a5120; padding-top: 10px; }
+#cau-course-watcher-panel .cau-cw-grid label { min-width: 0; font-size: 12px; }
+#cau-course-watcher-panel .cau-cw-grid :is(input,select) { font-size: 13px; }
+#cau-course-watcher-panel .cau-cw-timing { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#cau-course-watcher-panel .cau-cw-link {
+  font: inherit; font-weight: 600; padding: 4px; border: none; background: none; color: #1e6742; cursor: pointer;
+}
+#cau-course-watcher-panel .cau-cw-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0 5px; }
+#cau-course-watcher-panel .cau-cw-options .cau-cw-check { margin: 0; }
+#cau-course-watcher-panel #cau-cw-enter { margin-left: auto; }
+#cau-course-watcher-panel .cau-cw-log { list-style: none; padding: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#cau-course-watcher-panel .cau-cw-footer {
+  flex: none; background: rgba(246,253,248,.85); padding: 10px 14px;
+  box-shadow: 0 -5px 20px #285a4110; border-top: 1px solid #ffffffba;
+}
+#cau-course-watcher-panel .cau-cw-arm { margin: 0 0 9px; padding: 7px 10px; font-size: 12px; color: #604708; }
+#cau-course-watcher-panel .cau-cw-check span { margin: 0; }
+#cau-course-watcher-panel .cau-cw-actions { grid-template-columns: 1fr 1.15fr 1.35fr; }
+#cau-course-watcher-panel .cau-cw-actions button { padding: 5px; font-size: 13px; }
+#cau-course-watcher-panel #cau-cw-save-note { text-align: center; color: #516957; font-size: 11px; margin-top: 6px; }
+#cau-course-watcher-panel.cau-cw-collapsed .cau-cw-footer,
+#cau-course-watcher-panel.cau-cw-monitoring :is(.cau-cw-settings,.cau-cw-actions,.cau-cw-tabs,.cau-cw-remove,#cau-cw-enter,#cau-cw-add-course,#cau-cw-target-hint) { display: none; }
+#cau-course-watcher-panel.cau-cw-monitoring .cau-cw-options { margin-top: 12px; }
+#cau-course-watcher-panel.cau-cw-monitoring .cau-cw-fields :disabled { color: #304c38; opacity: 1; }
+#cau-course-watcher-modal .cau-cw-confirm-summary { overflow-wrap: anywhere; }
+#cau-course-watcher-modal .cau-cw-confirm-summary small { font-size: 12px; color: #42614d; }
+#cau-course-watcher-modal .cau-cw-confirm-summary div:has(small) { padding: 8px 0; border-bottom: 1px solid #327a5126; }
+@media (max-width: 500px) {
+  #cau-course-watcher-panel .cau-cw-header { padding: 11px 9px; gap: 5px; }
+  #cau-course-watcher-panel .cau-cw-body, #cau-course-watcher-panel .cau-cw-footer { padding: 9px; }
+  #cau-course-watcher-panel .cau-cw-health-item { flex-wrap: wrap; }
+  #cau-course-watcher-panel .cau-cw-course-title { gap: 5px; }
+  #cau-course-watcher-panel .cau-cw-course-state { max-width: 46%; }
+  #cau-course-watcher-panel .cau-cw-options { gap: 6px; font-size: 12px; }
+  #cau-course-watcher-panel .cau-cw-actions button { font-size: 12px; }
+}
+@media (max-height: 440px) {
+  #cau-course-watcher-panel .cau-cw-footer { max-height: 38vh; overflow-y: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   #cau-course-watcher-panel, #cau-course-watcher-panel *,
   #cau-course-watcher-panel *::before, #cau-course-watcher-panel *::after,
@@ -870,17 +962,18 @@
     panel.id = `${SCRIPT_ID}-panel`;
     panel.innerHTML = `
       <div class="cau-cw-header">
-        <div class="cau-cw-title">选课余量监控助手 <small>Chrome v1.5.1</small></div>
+        <div class="cau-cw-title">选课余量监控助手 <small>Chrome v1.6.0</small></div>
         <span id="cau-cw-run-state" class="cau-cw-paused">已停止</span>
-        <button id="cau-cw-collapse" class="cau-cw-icon-btn" title="收起/展开">—</button>
+        <button id="cau-cw-pause" type="button" class="cau-cw-btn cau-cw-btn-danger" hidden>立即停止</button>
+        <button id="cau-cw-collapse" type="button" class="cau-cw-icon-btn" title="收起面板" aria-expanded="true">−</button>
       </div>
       <div class="cau-cw-body">
         <div class="cau-cw-tabs" role="tablist" aria-label="监控模式">
           <button class="cau-cw-mode-tab" type="button" role="tab" data-mode="normal">正常模式</button>
           <button class="cau-cw-mode-tab" type="button" role="tab" data-mode="multi">多选模式</button>
         </div>
-        <div class="cau-cw-health" aria-label="页面健康状态">
-          <div class="cau-cw-health-head"><strong>页面健康状态</strong><span id="cau-cw-health-summary" class="cau-cw-health-summary">正在检测…</span></div>
+        <details class="cau-cw-health" aria-label="页面健康状态" open>
+          <summary class="cau-cw-health-head"><strong>页面健康状态</strong><span id="cau-cw-health-summary" class="cau-cw-health-summary">正在检测…</span></summary>
           <div class="cau-cw-health-grid">
             <div class="cau-cw-health-item" data-health="page"><span>页面状态</span><b>检测中</b></div>
             <div class="cau-cw-health-item" data-health="entry"><span>选课入口</span><b>检测中</b></div>
@@ -888,17 +981,17 @@
             <div class="cau-cw-health-item" data-health="native"><span>原生选课函数</span><b>检测中</b></div>
             <div class="cau-cw-health-item" data-health="bridge"><span>弹窗桥接</span><b>检测中</b></div>
           </div>
-        </div>
+        </details>
         <div class="cau-cw-status">
-          <div>页面：<b id="cau-cw-page-state">检测中</b></div>
-          <div>查询：<b id="cau-cw-attempts">0 次</b></div>
-          <div>结果：<b id="cau-cw-result">尚未查询</b></div>
-          <div>下次：<b id="cau-cw-next">—</b></div>
+          <div>当前页面<b id="cau-cw-page-state">检测中</b></div>
+          <div>累计查询<b id="cau-cw-attempts">0 次</b></div>
+          <div>下次查询<b id="cau-cw-next">—</b></div>
+          <div class="cau-cw-result-line">最近结果<b id="cau-cw-result">尚未查询</b></div>
         </div>
 
-        <div class="cau-cw-section">
+        <div class="cau-cw-targets">
           <div class="cau-cw-section-heading">
-            <div class="cau-cw-section-title">待选课程</div>
+            <div class="cau-cw-section-title">待选课程 <small id="cau-cw-count"></small></div>
             <button id="cau-cw-add-course" class="cau-cw-add-btn" type="button" title="增加待选课程" aria-label="增加待选课程">
               <span class="cau-cw-add-symbol" aria-hidden="true">＋</span><span>添加课程</span>
             </button>
@@ -907,37 +1000,40 @@
           <p id="cau-cw-target-hint" class="cau-cw-hint"></p>
         </div>
 
-        <div class="cau-cw-section">
-          <div class="cau-cw-section-title">刷新与选择</div>
-          <div class="cau-cw-grid">
-            <label><span>刷新间隔（秒）</span><input id="cau-cw-interval" type="number" min="3" max="120" step="0.5"></label>
-            <label><span>随机抖动（毫秒）</span><input id="cau-cw-jitter" type="number" min="0" max="10000" step="100"></label>
-            <label style="grid-column: 1 / -1"><span>最多查询次数（全部课程合计）</span><input id="cau-cw-max-attempts" type="number" min="0" max="1000000" step="1" title="0 表示不限"></label>
+        <div class="cau-cw-section cau-cw-settings">
+          <div class="cau-cw-section-title">查询设置</div>
+          <div class="cau-cw-grid cau-cw-timing">
+            <label><span>间隔（秒）</span><input id="cau-cw-interval" type="number" min="3" max="120" step="0.5"></label>
+            <label><span>抖动（毫秒）</span><input id="cau-cw-jitter" type="number" min="0" max="10000" step="100"></label>
+            <label><span>次数上限</span><input id="cau-cw-max-attempts" type="number" min="0" max="1000000" step="1" title="0 表示不限"></label>
           </div>
-          <p class="cau-cw-hint">多选模式的全部课程共用这里的刷新间隔；相邻两次查询之间都会等待该间隔并附加随机抖动。</p>
-          <label class="cau-cw-check"><input id="cau-cw-show-full" type="checkbox"><span>查询时显示已满课程，便于观察余量变化</span></label>
-          <label class="cau-cw-check"><input id="cau-cw-auto-confirm" type="checkbox"><span>自动点击本次选课流程中的所有“确定”弹窗（包括班级确认和课程组确认）</span></label>
-          <label class="cau-cw-check"><input id="cau-cw-notify" type="checkbox"><span>成功、验证码或异常时发送桌面通知</span></label>
-          <label class="cau-cw-check"><input id="cau-cw-sound" type="checkbox"><span>重要事件播放提示音</span></label>
-          <label id="cau-cw-continue-row" class="cau-cw-check"><input id="cau-cw-continue-all" type="checkbox"><span>一门成功后继续监控，直到全部待选课程都选中</span></label>
-          <label class="cau-cw-check cau-cw-arm"><input id="cau-cw-arm" type="checkbox"><span><b>本次授权：</b>我确认上述条件无误，并授权发现余量后自动提交一次选课、按上述设置处理该次选课弹窗。此项不会保存，刷新页面后需重新勾选。</span></label>
+          <p class="cau-cw-hint">间隔至少 3 秒，次数上限填 0 表示不限。<span id="cau-cw-shared">多门课程共用间隔和总次数。</span></p>
+          <label class="cau-cw-check"><input id="cau-cw-show-full" type="checkbox"><span>显示已满课程（关闭后沿用页面设置）</span></label>
+          <label class="cau-cw-check"><input id="cau-cw-auto-confirm" type="checkbox"><span>自动确认本次选课的全部弹窗，含班级和课程组确认</span></label>
+          <label id="cau-cw-continue-row" class="cau-cw-check"><input id="cau-cw-continue-all" type="checkbox"><span>成功后继续，直到全部待选课程都选中</span></label>
         </div>
-
-        <div class="cau-cw-actions">
-          <button id="cau-cw-save" class="cau-cw-btn cau-cw-btn-secondary">立即保存</button>
-          <button id="cau-cw-query" class="cau-cw-btn cau-cw-btn-secondary">仅查询一次</button>
-          <button id="cau-cw-start" class="cau-cw-btn">开始监控</button>
-          <button id="cau-cw-pause" class="cau-cw-btn cau-cw-btn-danger" disabled>立即停止</button>
-          <button id="cau-cw-enter" class="cau-cw-btn cau-cw-btn-secondary">进入自由选课</button>
-          <button id="cau-cw-clear-log" class="cau-cw-btn cau-cw-btn-secondary">清空日志</button>
+        <div class="cau-cw-options">
+          <label class="cau-cw-check"><input id="cau-cw-notify" type="checkbox">桌面通知</label>
+          <label class="cau-cw-check"><input id="cau-cw-sound" type="checkbox">提示音</label>
+          <button id="cau-cw-enter" type="button" class="cau-cw-link">进入自由选课</button>
         </div>
-        <p class="cau-cw-save-note">修改配置后，鼠标离开面板会自动保存</p>
-        <p class="cau-cw-hint">紧急停止：按 Esc。验证码、会话失效、不确定的选课结果或非余量类失败都会自动暂停。</p>
-
         <div class="cau-cw-section">
-          <div class="cau-cw-section-title">运行日志</div>
+          <div class="cau-cw-section-heading">
+            <div class="cau-cw-section-title">运行日志</div>
+            <button id="cau-cw-clear-log" class="cau-cw-link" type="button">清空日志</button>
+          </div>
           <ol id="cau-cw-log" class="cau-cw-log"></ol>
+          <p class="cau-cw-hint">按 Esc 停止后续操作。遇到验证码或登录失效会暂停，结果不确定时提醒并继续监控。</p>
         </div>
+      </div>
+      <div class="cau-cw-footer">
+        <label class="cau-cw-check cau-cw-arm"><input id="cau-cw-arm" type="checkbox"><span><b>本次授权</b>　允许按确认的条件自动提交选课。取消勾选可停止后续操作，刷新后需重新授权。</span></label>
+        <div class="cau-cw-actions">
+          <button id="cau-cw-save" type="button" class="cau-cw-btn cau-cw-btn-secondary">立即保存</button>
+          <button id="cau-cw-query" type="button" class="cau-cw-btn cau-cw-btn-secondary">仅查询一次</button>
+          <button id="cau-cw-start" type="button" class="cau-cw-btn">开始监控</button>
+        </div>
+        <div id="cau-cw-save-note" role="status">修改后移出面板自动保存</div>
       </div>
     `;
     document.body.appendChild(panel);
@@ -980,9 +1076,10 @@
 
     writeConfigToPanel(state.config);
     bindPanelEvents();
+    updateButtons();
     installLiquidGlass(panel, modal);
     updatePageStatus();
-    log('助手已就绪。请先填写目标并使用“仅查询一次”核对结果。');
+    log('助手已就绪。可先查询核对目标班级，单次查询和单轮轮询均不会选课。');
   }
 
   function field(id) {
@@ -991,19 +1088,23 @@
 
   function courseBlockTemplate(index, course) {
     const runtime = state.courseRuntime.get(course.id) || { text: '未查询', tone: 'gray', attempts: 0, matches: 0 };
-    const label = course.courseName ? `待选课程 ${index + 1}（${escapeHtml(course.courseName)}）` : `待选课程 ${index + 1}`;
+    const name = escapeHtml(course.courseName || '未填写课程');
+    const expanded = index === 0;
     return `
       <div class="cau-cw-course-block" data-course-index="${index}" data-course-id="${course.id}" data-tone="${runtime.tone}">
         <div class="cau-cw-course-head">
-          <div class="cau-cw-course-title"><b>${label}</b><span class="cau-cw-course-state ${runtime.tone}" data-course-status>${escapeHtml(runtime.text)}</span></div>
-          <button class="cau-cw-small-btn cau-cw-remove" type="button" data-remove-course="${index}" title="删除这门课程">−</button>
+          <button type="button" class="cau-cw-course-title" aria-expanded="${expanded}" aria-controls="cau-cw-fields-${course.id}">
+            <span class="cau-cw-index">${index + 1}</span>
+            <b>${name}</b><span class="cau-cw-course-state ${runtime.tone}" data-course-status title="${escapeHtml(runtime.text)}">${escapeHtml(runtime.text)}</span>
+          </button>
+          <button class="cau-cw-small-btn cau-cw-remove" type="button" data-remove-course="${index}" aria-label="删除待选课程 ${index + 1}" title="删除这门课程">−</button>
         </div>
-        <div class="cau-cw-grid">
+        <div class="cau-cw-grid cau-cw-fields" id="cau-cw-fields-${course.id}" ${expanded ? '' : 'hidden'}>
           <label style="grid-column: 1 / -1"><span>课程名称（必填）</span><input data-course-field="courseName" type="text" placeholder="例如：羽毛球"></label>
-          <label><span>名称匹配</span><select data-course-field="matchMode"><option value="exact">智能精确（推荐）</option><option value="contains">包含关键词</option></select></label>
-          <label><span>课程编号（可选）</span><input data-course-field="courseCode" type="text" placeholder="例如：70013084"></label>
           <label><span>教师（可选）</span><input data-course-field="teacher" type="text" placeholder="包含匹配"></label>
           <label><span>课序号（可选）</span><input data-course-field="classNumber" type="text" placeholder="例如：507"></label>
+          <label><span>名称匹配</span><select data-course-field="matchMode"><option value="exact">智能精确（推荐）</option><option value="contains">包含关键词</option></select></label>
+          <label><span>课程编号（可选）</span><input data-course-field="courseCode" type="text" placeholder="例如：70013084"></label>
           <label><span>校区（可选）</span><input data-course-field="campus" type="text" placeholder="例如：烟台研究院"></label>
           <label><span>时间关键词（可选）</span><input data-course-field="timeKeyword" type="text" placeholder="例如：星期六 1-2节"></label>
           <label><span>最低余量</span><input data-course-field="minRemaining" type="number" min="1" max="9999" step="1"></label>
@@ -1011,6 +1112,21 @@
         </div>
       </div>
     `;
+  }
+
+  function expandCourse(block, expanded) {
+    block.querySelector('.cau-cw-course-title').setAttribute('aria-expanded', String(expanded));
+    block.querySelector('.cau-cw-fields').hidden = !expanded;
+  }
+
+  function focusCourse(index) {
+    const block = ui.courseList.children[index];
+    if (!block) return;
+    for (const item of ui.courseList.children) expandCourse(item, item === block);
+    const input = block.querySelector('[data-course-field="courseName"]');
+    if (input.disabled) queueMicrotask(() => input.focus());
+    else input.focus({ preventScroll: true });
+    block.scrollIntoView({ block: 'nearest' });
   }
 
   function renderCourseBlocks(courses) {
@@ -1046,7 +1162,9 @@
     if (!ui) return;
     const mode = ui.panel.dataset.mode === 'multi' ? 'multi' : 'normal';
     const blocks = [...ui.courseList.querySelectorAll('.cau-cw-course-block')];
-    const controls = getCourseControlState(mode, blocks.length, state.running || state.inFlight || state.confirming);
+    const controls = getCourseControlState(mode, blocks.length, busy());
+    field('cau-cw-count').textContent = controls.isMulti ? `${blocks.length} / ${MAX_COURSES}` : '';
+    field('cau-cw-shared').hidden = !controls.isMulti;
     ui.modeTabs.forEach((tab) => {
       const active = tab.dataset.mode === mode;
       tab.classList.toggle('active', active);
@@ -1066,7 +1184,7 @@
     });
     ui.targetHint.textContent = controls.isMulti
       ? '可配置 1–4 门课程并按顺序交替查询；每门课程都可独立设置最低余量和多班策略。'
-      : '同名课程有多个班时，建议至少填写教师、课序号或时间；否则默认选择余量最多的班。';
+      : '同名多班时，可用教师、课序号或时间指定目标。';
     field('cau-cw-query').textContent = controls.queryLabel;
     field('cau-cw-continue-row').hidden = !controls.isMulti;
   }
@@ -1101,26 +1219,50 @@
     });
   }
 
+  function busy() {
+    return state.running || state.inFlight || state.confirming;
+  }
+
   function markConfigDirty() {
-    if (state.writingConfig || state.running || state.inFlight) return;
+    if (state.writingConfig) return;
+    state.revision += 1;
     state.configDirty = true;
+    field('cau-cw-save-note').textContent = '有修改待保存';
     clearTimeout(state.autoSaveTimer);
     state.autoSaveTimer = setTimeout(() => flushAutoSave(true), 1800);
   }
 
-  async function flushAutoSave(showNotice = true) {
+  // Serialize storage writes. An older completion must not clear a newer edit.
+  async function persistPanel(config, automatic = false) {
     clearTimeout(state.autoSaveTimer);
-    state.autoSaveTimer = null;
-    if (!state.configDirty || state.running || state.inFlight || !ui) return state.config;
+    const revision = state.revision;
+    const note = field('cau-cw-save-note');
+    note.textContent = '正在保存…';
+    const write = state.saveQueue.then(() => saveConfig(config));
+    state.saveQueue = write.catch(() => {});
     try {
-      const clean = await saveConfig(readConfigFromPanel());
-      state.configDirty = false;
-      if (showNotice) toast('配置已自动保存', false, 3000);
+      const clean = await write;
+      if (revision === state.revision) {
+        state.configDirty = false;
+        note.textContent = `已保存 · ${timeLabel()}`;
+        if (automatic) toast('配置已自动保存', false, 3000);
+      }
       return clean;
     } catch (error) {
-      state.configDirty = true;
+      if (revision === state.revision) {
+        state.configDirty = true;
+        note.textContent = '保存失败，请重试';
+      }
+      throw error;
+    }
+  }
+
+  async function flushAutoSave(showNotice = true) {
+    if (!state.configDirty || !ui) return;
+    try {
+      await persistPanel(readConfigFromPanel(), showNotice);
+    } catch (error) {
       handleFatal(error, '自动保存配置失败', false);
-      return state.config;
     }
   }
 
@@ -1128,6 +1270,8 @@
     const courses = activeCourseConfigs(config);
     const courseLines = courses.map((course, index) => {
       const filters = [
+        course.matchMode === 'contains' ? '包含关键词' : '智能精确',
+        strategyLabel(course.selectionStrategy),
         course.teacher && `教师：${course.teacher}`,
         course.classNumber && `课序号：${course.classNumber}`,
         course.courseCode && `课程编号：${course.courseCode}`,
@@ -1144,6 +1288,8 @@
       <div><strong>模式：</strong>${config.mode === 'multi' ? `多选模式（${courses.length} 门）` : '正常模式'}</div>
       ${courseLines}
       <div><strong>刷新：</strong>${formatSeconds(config.intervalMs)} + 0–${config.jitterMs} ms 随机抖动</div>
+      <div><strong>查询上限：</strong>${config.maxAttempts ? config.maxAttempts + ' 次（合计）' : '不限'} · ${config.showFullCourses ? '显示已满课程' : '沿用页面筛选'}</div>
+      <div><strong>提醒：</strong>${config.desktopNotification ? '桌面通知开' : '桌面通知关'} · ${config.sound ? '提示音开' : '提示音关'}</div>
       <div><strong>成功策略：</strong>${policy}</div>
       <div><strong>弹窗：</strong>${config.autoConfirmAllPrompts ? '自动确认本次选课流程中的全部确认框' : '手动处理确认框'}</div>
       <div><strong>页面：</strong>${healthText}</div>`;
@@ -1153,10 +1299,13 @@
     ui.confirmSummary.innerHTML = configurationSummary(config, health);
     ui.modal.hidden = false;
     const confirmButton = ui.modal.querySelector('[data-confirm]');
-    confirmButton.focus();
+    ui.panel.inert = true;
+    ui.modal.querySelector('.cau-cw-dialog').scrollTop = 0;
+    confirmButton.focus({ preventScroll: true });
     return new Promise((resolve) => {
       const finish = (answer) => {
         ui.modal.hidden = true;
+        ui.panel.inert = false;
         ui.modal.removeEventListener('click', onClick);
         document.removeEventListener('keydown', onKey, true);
         resolve(answer);
@@ -1175,13 +1324,17 @@
 
   function bindPanelEvents() {
     field('cau-cw-collapse').addEventListener('click', () => {
-      ui.panel.classList.toggle('cau-cw-collapsed');
-      field('cau-cw-collapse').textContent = ui.panel.classList.contains('cau-cw-collapsed') ? '+' : '—';
+      const collapsed = ui.panel.classList.toggle('cau-cw-collapsed');
+      const button = field('cau-cw-collapse');
+      button.textContent = collapsed ? '+' : '−';
+      button.title = collapsed ? '展开面板' : '收起面板';
+      button.setAttribute('aria-expanded', String(!collapsed));
     });
 
     ui.modeTabs.forEach((tab) => {
       tab.addEventListener('click', () => {
-        if (state.running || state.inFlight) return;
+        if (busy() || ui.panel.dataset.mode === tab.dataset.mode) return;
+        clearSummary();
         const config = readConfigFromPanel();
         config.mode = tab.dataset.mode === 'multi' ? 'multi' : 'normal';
         state.config = sanitizeConfig(config);
@@ -1192,7 +1345,7 @@
     });
 
     ui.addCourse.addEventListener('click', () => {
-      if (state.running || state.inFlight) return;
+      if (busy() || ui.panel.dataset.mode !== 'multi') return;
       const courses = readCourseBlocks();
       if (courses.length >= MAX_COURSES) {
         toast(`最多只能监控 ${MAX_COURSES} 门课程`, true);
@@ -1200,49 +1353,67 @@
       }
       courses.push({ ...DEFAULT_COURSE, id: `course-${Date.now().toString(36)}` });
       renderCourseBlocks(courses);
+      focusCourse(courses.length - 1);
+      clearSummary();
       markConfigDirty();
       log(`已增加待选课程块，当前共 ${courses.length} 门。`);
     });
 
     ui.courseList.addEventListener('click', (event) => {
+      const toggle = event.target.closest('.cau-cw-course-title');
+      if (toggle) {
+        expandCourse(toggle.closest('.cau-cw-course-block'), toggle.getAttribute('aria-expanded') !== 'true');
+        return;
+      }
       const button = event.target.closest('[data-remove-course]');
-      if (!button || state.running || state.inFlight) return;
+      if (!button || busy() || ui.panel.dataset.mode !== 'multi') return;
       const courses = readCourseBlocks();
       if (courses.length <= 1) return;
       const index = Number(button.dataset.removeCourse);
       if (!Number.isInteger(index) || index < 0 || index >= courses.length) return;
       const [removed] = courses.splice(index, 1);
+      state.courseRuntime.delete(removed.id);
       renderCourseBlocks(courses);
+      focusCourse(Math.min(index, courses.length - 1));
+      clearSummary();
       markConfigDirty();
       log(`已删除${removed.courseName ? `“${removed.courseName}”` : `待选课程 ${index + 1}`}，当前共 ${courses.length} 门。`);
     });
 
     field('cau-cw-save').addEventListener('click', async () => {
+      if (busy()) return;
       try {
-        const config = await saveConfig(readConfigFromPanel());
-        state.configDirty = false;
-        writeConfigToPanel(config);
-        log('配置已保存到 Chrome 扩展存储（不包含账号和密码）。', 'success');
-        toast('配置已保存');
+        const revision = state.revision;
+        await persistPanel(readConfigFromPanel());
+        if (revision === state.revision) toast('配置已保存');
       } catch (error) {
         handleFatal(error, '保存配置失败', false);
       }
     });
 
-    ui.panel.addEventListener('input', (event) => {
-      if (event.target === ui.arm) return;
+    function onEdit(event) {
+      const input = event.target;
+      if (input === ui.arm || state.writingConfig) return;
+      if (input === field('cau-cw-notify') || input === field('cau-cw-sound')) {
+        state.config.desktopNotification = field('cau-cw-notify').checked;
+        state.config.sound = field('cau-cw-sound').checked;
+        if (state.config.sound) ensureAudioContext();
+      } else if (busy()) return;
       markConfigDirty();
-      if (event.target.matches('[data-course-field="courseName"]')) {
-        const block = event.target.closest('.cau-cw-course-block');
-        const title = block?.querySelector('.cau-cw-course-title b');
-        const index = Number(block?.dataset.courseIndex || 0) + 1;
-        if (title) title.textContent = event.target.value.trim()
-          ? `待选课程 ${index}（${event.target.value.trim()}）`
-          : `待选课程 ${index}`;
+      const block = input.closest('.cau-cw-course-block');
+      if (!block) return;
+      const id = block.dataset.courseId;
+      state.selectedCourseIds.delete(id);
+      setCourseStatus({ id }, '未查询', 'gray', { attempts: 0, matches: 0 });
+      clearSummary();
+      if (input.dataset.courseField === 'courseName') {
+        block.querySelector('.cau-cw-course-title b').textContent = input.value.trim() || '未填写课程';
       }
-    });
-    ui.panel.addEventListener('change', (event) => {
-      if (event.target !== ui.arm) markConfigDirty();
+    }
+    ui.panel.addEventListener('input', onEdit);
+    ui.panel.addEventListener('change', onEdit);
+    ui.arm.addEventListener('change', () => {
+      if (!ui.arm.checked && (state.running || state.confirming)) pauseMonitoring('本次授权已取消。');
     });
     ui.panel.addEventListener('pointerleave', () => {
       if (state.configDirty) flushAutoSave(true);
@@ -1251,6 +1422,7 @@
     field('cau-cw-start').addEventListener('click', startMonitoring);
     field('cau-cw-pause').addEventListener('click', () => pauseMonitoring('用户手动停止。'));
     field('cau-cw-enter').addEventListener('click', async () => {
+      if (busy()) return;
       try {
         await enterFreeCoursePage();
         log('已进入自由选课页面。', 'success');
@@ -1265,7 +1437,7 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && (state.running || state.inFlight)) pauseMonitoring('已通过 Esc 紧急停止。');
+      if (event.key === 'Escape' && busy() && ui.modal.hidden && !state.stopRequested) pauseMonitoring('已通过 Esc 紧急停止。');
     }, true);
 
     document.addEventListener('visibilitychange', () => {
@@ -1275,10 +1447,19 @@
     });
   }
 
+  function clearSummary() {
+    state.lastRows = [];
+    ui.result.textContent = '尚未查询';
+    setPhase(PHASES.STOPPED, '', { silent: true });
+  }
+
   function validateConfig(config, requireAuthorization) {
     const courses = activeCourseConfigs(config);
     courses.forEach((course, index) => {
-      if (!course.courseName) throw new Error(`必须填写第 ${index + 1} 门课程的课程名称。`);
+      if (!course.courseName) {
+        focusCourse(index);
+        throw new Error(`必须填写第 ${index + 1} 门课程的课程名称。`);
+      }
     });
     if (config.intervalMs < 3000) throw new Error('刷新间隔不能低于 3 秒。');
     if (requireAuthorization && !ui.arm.checked) {
@@ -1295,35 +1476,38 @@
         phase === PHASES.STOPPED ? 'cau-cw-paused' : 'cau-cw-running';
     }
     if (options.silent || (!detail && previous === phase)) return;
-    const message = detail ? `${PHASE_LABELS[phase] || phase}：${detail}` : PHASE_LABELS[phase] || phase;
+    const label = PHASE_LABELS[phase] || phase;
+    const message = detail ? `${label} · ${detail}` : label;
     log(message, options.level || (phase === PHASES.ERROR_PAUSED ? 'error' : phase === PHASES.SUCCESS ? 'success' : 'phase'), {
-      phase,
       course: options.course,
     });
   }
 
   async function queryOnceManually() {
-    if (state.running || state.inFlight) {
-      toast('当前正在运行，请先停止');
-      return;
-    }
+    if (busy()) return;
+    state.stopRequested = false;
+    state.inFlight = true;
+    state.selectedCourseIds.clear();
+    updateButtons();
     try {
       setPhase(PHASES.CHECKING_CONFIG);
-      const config = await saveConfig(readConfigFromPanel());
-      state.configDirty = false;
+      const config = await persistPanel(readConfigFromPanel());
+      if (state.stopRequested) return;
+      state.config = config;
       writeConfigToPanel(config);
+      updateButtons();
       validateConfig(config, false);
       const courses = activeCourseConfigs(config);
-      state.stopRequested = false;
-      state.inFlight = true;
       ensureAudioContext();
       setPhase(PHASES.WAITING_PAGE);
       let doc;
       try { doc = await enterFreeCoursePage(); } catch (error) {
-        stopForPageMismatch({ message: friendlyError(error) });
+        if (!state.stopRequested) stopForPageMismatch({ message: friendlyError(error) });
         return;
       }
+      if (state.stopRequested) return;
       const health = await checkPageHealth();
+      if (state.stopRequested) return;
       if (!health.healthy) {
         stopForPageMismatch(health);
         return;
@@ -1333,28 +1517,15 @@
         if (index > 0 && !(await waitForSharedInterval(config))) break;
         if (state.stopRequested) break;
         const courseConfig = courses[index];
-        state.attempts += 1;
-        const runtime = ensureCourseRuntime(courseConfig);
-        setCourseStatus(courseConfig, `第 ${runtime.attempts + 1} 次查询中`, 'yellow', { attempts: runtime.attempts + 1 });
-        setPhase(PHASES.QUERYING, targetLabel(courseConfig), { course: courseConfig });
-        ui.attempts.textContent = `${state.attempts} 次`;
-        ui.next.textContent = '查询中';
-        ui.result.textContent = `正在查询 ${targetLabel(courseConfig)}`;
         const rows = await performQuery(doc, courseConfig);
+        if (state.stopRequested) return;
         state.lastRows = rows;
         renderQuerySummary(rows, courseConfig);
-        const matches = matchingRows(rows, courseConfig);
-        const available = chooseEligibleRows(rows, courseConfig);
-        setCourseStatus(
-          courseConfig,
-          !matches.length ? '无匹配' : `第 ${runtime.attempts + 1} 次查询 · 找到 ${matches.length} 个班${available.length ? ` · ${available.length} 班有余量` : ''}`,
-          !matches.length ? 'gray' : available.length ? 'green' : 'yellow',
-          { matches: matches.length },
-        );
+        displayAvailability(rows, courseConfig);
       }
       if (!state.stopRequested && courses.length > 1) log(`已完成 ${courses.length} 门课程的单轮查询。`, 'success');
     } catch (error) {
-      handleFatal(error, '单次查询失败', false);
+      if (!state.stopRequested) handleFatal(error, '单次查询失败', false);
     } finally {
       clearInterval(state.countdownTimer);
       state.countdownTimer = null;
@@ -1385,33 +1556,43 @@
   }
 
   async function startMonitoring() {
-    if (state.running || state.inFlight || state.confirming) return;
+    if (busy()) return;
+    state.stopRequested = false;
     state.confirming = true;
     updateButtons();
     try {
       setPhase(PHASES.CHECKING_CONFIG);
-      const config = await saveConfig(readConfigFromPanel());
-      state.configDirty = false;
+      const config = await persistPanel(readConfigFromPanel());
+      if (state.stopRequested) return;
+      state.config = config;
       writeConfigToPanel(config);
+      updateButtons();
       validateConfig(config, true);
       ensureAudioContext();
       setPhase(PHASES.WAITING_PAGE);
       try { await enterFreeCoursePage(); } catch (error) {
-        stopForPageMismatch({ message: friendlyError(error) });
+        if (!state.stopRequested) stopForPageMismatch({ message: friendlyError(error) });
         return;
       }
+      if (state.stopRequested) return;
       const health = await checkPageHealth();
+      if (state.stopRequested) return;
       if (!health.healthy) {
         stopForPageMismatch(health);
         return;
       }
       const confirmed = await confirmStart(config, health);
-      if (!confirmed) {
+      if (state.stopRequested) return;
+      if (!confirmed || !ui.arm.checked) {
         setPhase(PHASES.STOPPED, '用户返回修改配置。');
         return;
       }
       state.running = true;
       state.attempts = 0;
+      state.submissionErrors = 0;
+      ui.attempts.textContent = '0 次';
+      for (const block of ui.courseList.children) expandCourse(block, false);
+      ui.panel.querySelector('.cau-cw-body').scrollTop = 0;
       state.consecutiveErrors = 0;
       state.transientFailures = 0;
       state.courseIndex = 0;
@@ -1424,8 +1605,8 @@
       updateButtons();
       scheduleNext(0);
     } catch (error) {
+      if (state.stopRequested) return;
       toast(error.message, true);
-      log(error.message, 'error');
       setPhase(PHASES.ERROR_PAUSED, friendlyError(error), { level: 'error' });
     } finally {
       state.confirming = false;
@@ -1435,6 +1616,10 @@
 
   function pauseMonitoring(reason, options = {}) {
     const wasActive = state.running || state.inFlight;
+    if (wasActive && !options.success && !options.error && !options.limit) {
+      if (state.submitting) reason += ' 已提交的请求无法撤回，正在核对结果。';
+      ui.result.textContent = reason;
+    }
     state.stopRequested = true;
     clearTimeout(state.timer);
     clearInterval(state.countdownTimer);
@@ -1446,6 +1631,13 @@
       if (wasActive) {
         activeCourseConfigs(state.config).forEach((course) => {
           if (state.selectedCourseIds.has(course.id)) return;
+          if (options.limit) {
+            const status = ensureCourseRuntime(course);
+            if (status.attempts === 0) setCourseStatus(course, '未查询', 'gray');
+            else if (status.outcome === PHASES.SLOT_LOST) setCourseStatus(course, '余量被抢走 · 已达上限', 'gray');
+            else if (status.outcome === PHASES.UNCERTAIN) setCourseStatus(course, '结果不确定 · 已达上限', 'red');
+            return;
+          }
           setCourseStatus(course, options.success ? '因其他课程成功而停止' : '已暂停', options.success ? 'gray' : 'red');
         });
       }
@@ -1459,18 +1651,38 @@
 
   function updateButtons() {
     if (!ui) return;
-    ui.start.disabled = state.running || state.inFlight || state.confirming;
-    ui.pause.disabled = (!state.running && !state.inFlight) || state.stopRequested;
-    field('cau-cw-query').disabled = state.running || state.inFlight || state.confirming;
+    const locked = busy();
+    const monitoring = state.running || state.submitting;
+    ui.panel.classList.toggle('cau-cw-monitoring', monitoring);
+    ui.pause.hidden = !locked;
+    ui.pause.disabled = state.stopRequested;
+    ui.pause.textContent = state.stopRequested && locked ? '停止中' : '立即停止';
+    ui.start.disabled = locked;
+    ui.arm.disabled = state.stopRequested && locked;
+    for (const input of ui.panel.querySelectorAll('.cau-cw-fields input, .cau-cw-fields select, .cau-cw-settings input')) {
+      input.disabled = locked;
+    }
+    for (const id of ['save', 'query', 'enter']) field('cau-cw-' + id).disabled = locked;
+    field('cau-cw-notify').disabled = field('cau-cw-sound').disabled = locked && !state.running;
     updateCourseControls();
   }
 
+  function atQueryLimit() {
+    return state.config.maxAttempts > 0 && state.attempts >= state.config.maxAttempts;
+  }
+
   function scheduleNext(delayOverride = null) {
-    if (!state.running) return;
+    if (!state.running || state.stopRequested) return;
+    if (atQueryLimit()) {
+      ui.result.textContent += ' · 已达查询上限';
+      pauseMonitoring(`已达到最多查询次数（${state.config.maxAttempts}），监控停止。`, { limit: true });
+      return;
+    }
     clearTimeout(state.timer);
     clearInterval(state.countdownTimer);
     const jitter = Math.floor(Math.random() * (state.config.jitterMs + 1));
-    const errorBackoff = Math.min(60000, state.consecutiveErrors * state.consecutiveErrors * 1500);
+    const failures = state.submitting ? state.submissionErrors : state.consecutiveErrors;
+    const errorBackoff = Math.min(60000, failures * failures * 1500);
     const transientBackoff = Math.min(15000, state.transientFailures * 2500);
     const delay = delayOverride ?? (state.config.intervalMs + jitter + errorBackoff + transientBackoff);
     setPhase(PHASES.WAITING_NEXT, delay === 0 ? '准备首次查询' : `下一轮将在 ${formatSeconds(delay)} 后开始`);
@@ -1495,15 +1707,8 @@
 
   async function tick() {
     if (!state.running || state.inFlight || state.stopRequested) return;
-    if (state.config.maxAttempts > 0 && state.attempts >= state.config.maxAttempts) {
-      pauseMonitoring(`已达到最多查询次数（${state.config.maxAttempts}），监控停止。`);
-      return;
-    }
-
     state.inFlight = true;
-    state.attempts += 1;
-    ui.attempts.textContent = `${state.attempts} 次`;
-    ui.next.textContent = '查询中';
+    ui.next.textContent = '—';
     updateButtons();
 
     const courses = activeCourseConfigs(state.config);
@@ -1511,32 +1716,23 @@
     const courseConfig = courses[state.courseIndex];
 
     try {
-      const runtime = ensureCourseRuntime(courseConfig);
-      setCourseStatus(courseConfig, `第 ${runtime.attempts + 1} 次查询中`, 'yellow', { attempts: runtime.attempts + 1 });
-      setPhase(PHASES.WAITING_PAGE, targetLabel(courseConfig), { course: courseConfig });
+      setPhase(PHASES.WAITING_PAGE, targetLabel(courseConfig));
       const doc = await enterFreeCoursePage();
+      if (state.stopRequested) return;
       const health = await checkPageHealth();
+      if (state.stopRequested) return;
       if (!health.healthy) {
         stopForPageMismatch(health);
         return;
       }
-      setPhase(PHASES.QUERYING, targetLabel(courseConfig), { course: courseConfig });
-      ui.result.textContent = `正在查询 ${targetLabel(courseConfig)}`;
       const rows = await performQuery(doc, courseConfig);
+      if (state.stopRequested || !state.running) return;
       state.lastRows = rows;
       state.consecutiveErrors = 0;
       renderQuerySummary(rows, courseConfig);
-      if (!state.running || state.stopRequested) return;
-
       const eligible = chooseEligibleRows(rows, courseConfig);
       if (!eligible.length) {
-        const matches = matchingRows(rows, courseConfig);
-        setCourseStatus(
-          courseConfig,
-          matches.length ? `第 ${runtime.attempts + 1} 次查询 · ${matches.length} 班暂无余量` : '无匹配',
-          matches.length ? 'yellow' : 'gray',
-          { matches: matches.length },
-        );
+        displayAvailability(rows, courseConfig);
         state.transientFailures = 0;
         advanceCourseIndex();
         scheduleNext();
@@ -1562,28 +1758,41 @@
         return;
       }
 
+      if (!ui.arm.checked) {
+        pauseMonitoring('本次授权已取消。');
+        return;
+      }
+      state.submitting = true;
       const result = await selectCourse(target);
+      state.submissionErrors = 0;
+      if (state.stopRequested) return;
       if (result === 'retry' || result === 'continue') {
         state.transientFailures = result === 'retry' ? state.transientFailures + 1 : 0;
         advanceCourseIndex();
         scheduleNext();
       }
     } catch (error) {
-      state.consecutiveErrors += 1;
+      if (state.stopRequested) {
+        if (state.submitting) importantNotice('请核对已提交的选课', friendlyError(error));
+        return;
+      }
+      const failures = state.submitting ? ++state.submissionErrors : ++state.consecutiveErrors;
+      const operation = state.submitting ? '提交' : '查询';
       setCourseStatus(courseConfig, `异常：${friendlyError(error)}`, 'red');
-      log(`第 ${state.attempts} 次查询异常：${friendlyError(error)}`, 'error');
+      log(`${operation}异常：${friendlyError(error)}`, 'error', { course: courseConfig });
       if (isStructureError(error)) {
         stopForPageMismatch({ message: friendlyError(error) });
       } else if (isSessionError(error)) {
         handleFatal(error, '登录会话可能已失效');
-      } else if (state.consecutiveErrors >= 5) {
-        handleFatal(error, '连续 5 次查询异常，已为保护账号而暂停');
+      } else if (failures >= 5) {
+        handleFatal(error, `连续 5 次${operation}异常，已暂停`);
       } else {
-        ui.result.textContent = `异常 ${state.consecutiveErrors} 次`;
+        ui.result.textContent = `${operation}异常 ${failures} 次`;
         advanceCourseIndex();
         scheduleNext();
       }
     } finally {
+      state.submitting = false;
       state.inFlight = false;
       updateButtons();
     }
@@ -1673,10 +1882,11 @@
     activateFreeCourseLink(link);
     doc = await waitUntil(() => {
       const candidate = getFrameDocument();
+      if (busy() && state.stopRequested) return candidate;
       if (pageLooksLoggedOut(candidate)) throw new Error('切换页面时登录会话失效。');
       return isFreeCoursePage(candidate) ? candidate : null;
     }, 12000, 150);
-    updatePageStatus('自由选课', true);
+    if (!busy() || !state.stopRequested) updatePageStatus('自由选课', true);
     return doc;
   }
 
@@ -1793,10 +2003,19 @@
       hideFullCheckbox.dispatchEvent(new EventConstructor('change', { bubbles: true }));
     }
 
+    if (state.stopRequested) return [];
+    const attempts = ensureCourseRuntime(config).attempts + 1;
+    state.attempts += 1;
+    ui.attempts.textContent = `${state.attempts} 次`;
+    ui.next.textContent = '查询中';
+    ui.result.textContent = `正在查询 ${targetLabel(config)}`;
+    setCourseStatus(config, `第 ${attempts} 次查询中`, 'yellow', { attempts });
+    setPhase(PHASES.QUERYING, targetLabel(config));
     const queryStartedAt = performance.now();
     button.click();
     await sleep(280);
     await waitUntil(() => {
+      if (state.stopRequested) return true;
       if (pageLooksLoggedOut(doc)) throw new Error('查询过程中登录会话失效。');
       const table = doc.querySelector('#dataView');
       if (!table) return false;
@@ -1807,6 +2026,7 @@
       return Boolean(info && bodyRows.length > 0 && performance.now() - queryStartedAt >= 350);
     }, 15000, 120);
 
+    if (state.stopRequested) return [];
     const rows = parseCourseRows(doc);
     log(`第 ${state.attempts || 1} 次查询完成：${targetLabel(config)}，返回 ${rows.length} 个班级。`);
     return rows;
@@ -1889,6 +2109,34 @@
       eligible.sort((a, b) => a.order - b.order);
     }
     return eligible;
+  }
+
+  function displayAvailability(rows, config) {
+    const matches = matchingRows(rows, config);
+    const available = chooseEligibleRows(rows, config);
+    const capacities = matches.map(row => row.remaining).filter(Number.isFinite);
+    const max = Math.max(...capacities);
+    let message;
+    let tone = 'yellow';
+    if (!matches.length) {
+      message = '无匹配';
+      tone = 'gray';
+    } else if (available.length) {
+      message = `${matches.length} 班匹配 · ${available.length} 班可选`;
+      tone = 'green';
+    } else if (max >= config.minRemaining) {
+      message = '达到余量要求，未找到选课入口';
+      tone = 'red';
+    } else if (capacities.length !== matches.length) {
+      message = '无法完整读取余量';
+      tone = 'red';
+    } else if (max > 0) {
+      message = `最高余量 ${max}，低于要求 ${config.minRemaining}`;
+    } else {
+      message = `${matches.length} 班暂无余量`;
+    }
+    const attempts = ensureCourseRuntime(config).attempts;
+    setCourseStatus(config, `第 ${attempts} 次 · ${message}`, tone, { matches: matches.length });
   }
 
   function renderQuerySummary(rows, config) {
@@ -2021,8 +2269,17 @@
 
     const responseSaysSuccess = /选课成功|成功选上|操作成功|已选中|已经选择|已选过|重复选择/.test(combined);
     const courseConfig = activeCourseConfigs(state.config)[state.courseIndex];
-    setPhase(PHASES.VERIFYING, '正在核对选课结果区域', { course: courseConfig });
+    if (!state.stopRequested) setPhase(PHASES.VERIFYING, '正在核对选课结果区域', { course: courseConfig });
     const verified = await verifySelected(target, responseSaysSuccess ? 3000 : 10000);
+    if (state.stopRequested) {
+      const success = verified || responseSaysSuccess;
+      const detail = success ? '选课成功' : combined || '结果不确定，请核对选课结果';
+      ui.result.textContent = detail;
+      setCourseStatus(courseConfig, detail, success ? 'green' : 'red');
+      log(detail, success ? 'success' : 'error', { course: courseConfig });
+      importantNotice('已停止 · 本次提交结果', detail, success);
+      return 'stop';
+    }
     if (verified || responseSaysSuccess) {
       const stopped = finishSuccess(
         `选课成功：${describeRow(target)}${combined ? `；系统消息：${combined}` : ''}`,
@@ -2032,10 +2289,9 @@
     }
 
     if (/已满|容量不足|没有余量|无课余量|余量不足|名额.*满|人数.*满/.test(combined)) {
-      setPhase(PHASES.SLOT_LOST, '提交时余量已被占用，将继续监控', { course: courseConfig });
-      setCourseStatus(courseConfig, '余量被抢走 · 等待重试', 'yellow');
-      log('余量在提交时被其他人占用，将退避后继续监控。');
-      ui.result.textContent = '提交时已满，继续监控';
+      setPhase(PHASES.SLOT_LOST, atQueryLimit() ? '提交时已满' : '将退避后继续监控', { course: courseConfig });
+      setCourseStatus(courseConfig, '余量被抢走 · 等待重试', 'yellow', { outcome: PHASES.SLOT_LOST });
+      ui.result.textContent = '提交时已满';
       return 'retry';
     }
 
@@ -2048,9 +2304,11 @@
     }
 
     const message = combined || '页面没有给出可验证的成功结果。';
-    setPhase(PHASES.UNCERTAIN, `${message} 将在下一轮前再次核对。`, { course: courseConfig, level: 'error' });
-    setCourseStatus(courseConfig, '结果不确定 · 将继续核对', 'red');
-    importantNotice('选课结果不确定', `${message} 助手将继续监控，并在再次提交前重新核对选课结果。`);
+    const nextStep = atQueryLimit() ? '已达查询上限，请核对选课结果。' : '继续监控，再次提交前核对目标班级。';
+    ui.result.textContent = '结果不确定';
+    setPhase(PHASES.UNCERTAIN, `${message} ${nextStep}`, { course: courseConfig, level: 'error' });
+    setCourseStatus(courseConfig, '结果不确定 · 将继续核对', 'red', { outcome: PHASES.UNCERTAIN });
+    importantNotice('选课结果不确定', `${message} ${nextStep}`);
     return 'retry';
   }
 
@@ -2109,9 +2367,8 @@
     if (!ui) return;
     const item = document.createElement('li');
     if (level) item.className = level;
-    const phase = meta.phase ? `[${PHASE_LABELS[meta.phase] || meta.phase}] ` : '';
     const course = meta.course?.courseName ? `[${meta.course.courseName}] ` : '';
-    item.textContent = `[${timeLabel()}] ${phase}${course}${message}`;
+    item.textContent = `[${timeLabel()}] ${course}${message}`;
     ui.log.appendChild(item);
     while (ui.log.children.length > 120) ui.log.firstElementChild.remove();
     ui.log.scrollTop = ui.log.scrollHeight;

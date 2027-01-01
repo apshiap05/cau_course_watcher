@@ -167,6 +167,94 @@
   #cau-course-watcher-modal { padding: 12px; }
   #cau-course-watcher-modal .cau-cw-dialog { padding: 18px; }
 }
+/* Keep primary controls in view while the course list scrolls. */
+#cau-course-watcher-panel .cau-cw-header { padding: 13px 16px; gap: 8px; }
+#cau-course-watcher-panel #cau-cw-run-state { font-size: 12px; white-space: nowrap; }
+#cau-course-watcher-panel #cau-cw-pause {
+  min-height: 30px; padding: 4px 10px; border-radius: 9px; background: #ab3933; color: white;
+}
+#cau-course-watcher-panel .cau-cw-body { padding: 12px 14px 0; }
+#cau-course-watcher-panel .cau-cw-health { padding: 9px 12px; }
+#cau-course-watcher-panel .cau-cw-health-head { margin: 0; cursor: pointer; gap: 8px; list-style: none; }
+#cau-course-watcher-panel .cau-cw-health-head strong { flex: none; }
+#cau-course-watcher-panel .cau-cw-health-summary { margin-left: auto; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-health-grid { margin-top: 8px; }
+#cau-course-watcher-panel .cau-cw-health-item { font-size: 12px; padding: 4px 7px; gap: 5px; }
+#cau-course-watcher-panel .cau-cw-status {
+  grid-template-columns: repeat(3,minmax(0,1fr)); padding: 10px 12px; gap: 8px; color: #475f51;
+  font-variant-numeric: tabular-nums;
+}
+#cau-course-watcher-panel .cau-cw-status div:not(:first-child,:last-child) {
+  padding-left: 12px; border-left: 1px solid #327a5129;
+}
+#cau-course-watcher-panel .cau-cw-status b { display: block; font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-result-line {
+  grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; align-items: baseline;
+  gap: 10px; border-top: 1px solid #327a5129; padding-top: 6px;
+}
+#cau-course-watcher-panel .cau-cw-result-line b { font-size: 12px; margin: 0; }
+#cau-course-watcher-panel .cau-cw-section-heading { margin-bottom: 6px; padding-bottom: 0; border: 0; }
+#cau-course-watcher-panel #cau-cw-count { font-size: 12px; color: #506859; margin-left: 5px; }
+#cau-course-watcher-panel .cau-cw-course-block { padding: 8px 11px; background-color: rgba(250,255,252,.48); }
+#cau-course-watcher-panel .cau-cw-course-head { margin: 0; gap: 9px; }
+#cau-course-watcher-panel .cau-cw-course-title {
+  flex: 1; text-align: left; font: inherit; padding: 2px 3px 2px 0; min-height: 30px;
+  background: transparent; border: none; cursor: pointer; color: #24573a; border-radius: 6px;
+}
+#cau-course-watcher-panel .cau-cw-course-title::after, #cau-course-watcher-panel .cau-cw-link::after { display: none; }
+#cau-course-watcher-panel .cau-cw-course-title::before,
+#cau-course-watcher-panel .cau-cw-health-head::before {
+  content: ''; order: 5; flex: none; width: 6px; height: 6px; margin: 0 4px 3px;
+  border-right: 1.6px solid #467457; border-bottom: 1.6px solid #467457; transform: rotate(45deg);
+}
+#cau-course-watcher-panel .cau-cw-course-title[aria-expanded=true]::before,
+#cau-course-watcher-panel details[open] .cau-cw-health-head::before { transform: rotate(225deg); margin: 4px 4px 0; }
+#cau-course-watcher-panel .cau-cw-index {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px;
+  color: #1a7042; background: #daefe1; border-radius: 8px; font-weight: bold;
+}
+#cau-course-watcher-panel .cau-cw-course-title b { flex: 1; font-size: 14px; }
+#cau-course-watcher-panel .cau-cw-course-state { max-width: 58%; white-space: normal; overflow-wrap: anywhere; }
+#cau-course-watcher-panel .cau-cw-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#cau-course-watcher-panel .cau-cw-fields { margin: 9px 0 4px; border-top: 1px solid #327a5120; padding-top: 10px; }
+#cau-course-watcher-panel .cau-cw-grid label { min-width: 0; font-size: 12px; }
+#cau-course-watcher-panel .cau-cw-grid :is(input,select) { font-size: 13px; }
+#cau-course-watcher-panel .cau-cw-timing { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#cau-course-watcher-panel .cau-cw-link {
+  font: inherit; font-weight: 600; padding: 4px; border: none; background: none; color: #1e6742; cursor: pointer;
+}
+#cau-course-watcher-panel .cau-cw-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0 5px; }
+#cau-course-watcher-panel .cau-cw-options .cau-cw-check { margin: 0; }
+#cau-course-watcher-panel #cau-cw-enter { margin-left: auto; }
+#cau-course-watcher-panel .cau-cw-log { list-style: none; padding: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#cau-course-watcher-panel .cau-cw-footer {
+  flex: none; background: rgba(246,253,248,.85); padding: 10px 14px;
+  box-shadow: 0 -5px 20px #285a4110; border-top: 1px solid #ffffffba;
+}
+#cau-course-watcher-panel .cau-cw-arm { margin: 0 0 9px; padding: 7px 10px; font-size: 12px; color: #604708; }
+#cau-course-watcher-panel .cau-cw-check span { margin: 0; }
+#cau-course-watcher-panel .cau-cw-actions { grid-template-columns: 1fr 1.15fr 1.35fr; }
+#cau-course-watcher-panel .cau-cw-actions button { padding: 5px; font-size: 13px; }
+#cau-course-watcher-panel #cau-cw-save-note { text-align: center; color: #516957; font-size: 11px; margin-top: 6px; }
+#cau-course-watcher-panel.cau-cw-collapsed .cau-cw-footer,
+#cau-course-watcher-panel.cau-cw-monitoring :is(.cau-cw-settings,.cau-cw-actions,.cau-cw-tabs,.cau-cw-remove,#cau-cw-enter,#cau-cw-add-course,#cau-cw-target-hint) { display: none; }
+#cau-course-watcher-panel.cau-cw-monitoring .cau-cw-options { margin-top: 12px; }
+#cau-course-watcher-panel.cau-cw-monitoring .cau-cw-fields :disabled { color: #304c38; opacity: 1; }
+#cau-course-watcher-modal .cau-cw-confirm-summary { overflow-wrap: anywhere; }
+#cau-course-watcher-modal .cau-cw-confirm-summary small { font-size: 12px; color: #42614d; }
+#cau-course-watcher-modal .cau-cw-confirm-summary div:has(small) { padding: 8px 0; border-bottom: 1px solid #327a5126; }
+@media (max-width: 500px) {
+  #cau-course-watcher-panel .cau-cw-header { padding: 11px 9px; gap: 5px; }
+  #cau-course-watcher-panel .cau-cw-body, #cau-course-watcher-panel .cau-cw-footer { padding: 9px; }
+  #cau-course-watcher-panel .cau-cw-health-item { flex-wrap: wrap; }
+  #cau-course-watcher-panel .cau-cw-course-title { gap: 5px; }
+  #cau-course-watcher-panel .cau-cw-course-state { max-width: 46%; }
+  #cau-course-watcher-panel .cau-cw-options { gap: 6px; font-size: 12px; }
+  #cau-course-watcher-panel .cau-cw-actions button { font-size: 12px; }
+}
+@media (max-height: 440px) {
+  #cau-course-watcher-panel .cau-cw-footer { max-height: 38vh; overflow-y: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   #cau-course-watcher-panel, #cau-course-watcher-panel *,
   #cau-course-watcher-panel *::before, #cau-course-watcher-panel *::after,

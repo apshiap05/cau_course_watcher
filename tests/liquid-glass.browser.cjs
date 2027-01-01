@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 fs.mkdirSync('.preview', { recursive: true });
 const base = 'file:///' + path.resolve('tests/panel-preview.html').replace(/\\/g,'/');
 (async () => {
- const browser = await chromium.launch({channel:'chrome',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
+ const browser = await chromium.launch({channel:process.env.CAU_BROWSER || 'chrome',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
  const errors = [];
  for (const variant of ['chrome','userscript']) {
   const page = await browser.newPage({viewport:{width:1440,height:1080}});
@@ -126,10 +126,56 @@ const base = 'file:///' + path.resolve('tests/panel-preview.html').replace(/\\/g
   console.log(variant+': refraction, mouse, idle, ripple, add/remove, modal, reduced motion/transparency, fallback and 4 viewport sizes ok');
   await page.close();
  }
- const interaction=await browser.newPage();
- await interaction.goto('file:///'+path.resolve('tests/panel-interaction-preview.html').replace(/\\/g,'/'));
- await interaction.waitForFunction(()=>document.body.dataset.savedInterval==='12000');
- console.log(execFileSync(process.execPath,['tests/panel-interaction.test.cjs'],{input:await interaction.content(),encoding:'utf8'}).trim());
+ for (const variant of ['chrome','userscript']) {
+  const interaction=await browser.newPage({viewport:{width:1060,height:840}});
+  interaction.on('pageerror',e=>errors.push(variant+': '+e.message));
+  const fixture='file:///'+path.resolve('tests/panel-interaction-preview.html').replace(/\\/g,'/');
+  await interaction.goto(fixture+'?script='+variant);
+  await interaction.waitForFunction(()=>document.body.dataset.savedInterval==='12000');
+  console.log(variant,execFileSync(process.execPath,['tests/panel-interaction.test.cjs'],{input:await interaction.content(),encoding:'utf8'}).trim());
+
+  // Local fixture only. Replace school I/O in memory, leave the panel and scheduler intact.
+  await interaction.goto('about:blank');
+  await interaction.route('**/*',route=>route.abort());
+  await interaction.setContent('<html lang="zh-CN"><body></body></html>');
+  await interaction.evaluate(()=>{
+    window.GM_getValue=()=>null;
+    window.GM_setValue=()=>{};
+    window.chrome=window.chrome||{};
+    window.chrome.storage={local:{get:async()=>({}),set:async()=>{}}};
+  });
+  const file=variant==='chrome'?'chrome-extension/content.js':'userscript/cau-course-watcher.user.js';
+  const source=fs.readFileSync(file,'utf8').replace(/\n  init\(\);/, `
+    enterFreeCoursePage = async () => document;
+    checkPageHealth = async () => ({healthy:true});
+    performQuery = async () => [];
+    init();`);
+  await interaction.addScriptTag({content:source});
+  const get=selector=>interaction.locator(selector);
+  await get('[data-course-field="courseName"]').fill('羽毛球');
+  await get('#cau-cw-query').click();
+  await get('#cau-cw-start').waitFor({state:'visible'});
+  await interaction.waitForFunction(()=>document.querySelector('[data-course-status]').textContent.includes('无匹配'));
+  await get('[data-course-field="teacher"]').fill('示例教师');
+  assert.equal(await get('[data-course-status]').innerText(),'未查询');
+  await get('#cau-cw-arm').check();
+  await get('#cau-cw-start').click();
+  await get('[data-confirm]').waitFor();
+  assert.match(await get('#cau-cw-confirm-summary').innerText(),/智能精确.*剩余容量最多/);
+  await get('[data-confirm]').click();
+  await interaction.waitForFunction(()=>document.querySelector('.cau-cw-monitoring'));
+  assert.ok(await get('#cau-cw-save').isDisabled());
+  assert.ok(await get('[data-course-field="courseName"]').isDisabled());
+  assert.ok(await get('#cau-cw-sound').isEnabled());
+  await get('#cau-cw-collapse').click();
+  assert.ok(await get('#cau-cw-pause').isVisible());
+  await get('#cau-cw-collapse').click();
+  await get('#cau-cw-arm').uncheck();
+  assert.ok(await get('#cau-cw-start').isEnabled());
+  assert.ok(await get('#cau-cw-pause').isHidden());
+  assert.equal(await get('#cau-cw-run-state').innerText(),'已停止');
+  await interaction.close();
+ }
  const popup=await browser.newPage({viewport:{width:360,height:420}});
  popup.on('pageerror',e=>errors.push('popup: '+e.message));
  await popup.goto('file:///'+path.resolve('chrome-extension/popup.html').replace(/\\/g,'/'));
